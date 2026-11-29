@@ -1,7 +1,7 @@
 {
   "writer": "mobius-bot-state-sync",
-  "last_run_at": "2026-11-28T12:53:45Z",
-  "last_cycle": "C-509",
+  "last_run_at": "2026-11-29T13:14:29Z",
+  "last_cycle": "C-510",
   "status": "ok",
   "ledger_verified": false,
   "ledger_witness_url": "https://civic-protocol-core-ledger.onrender.com/pulse/state",
