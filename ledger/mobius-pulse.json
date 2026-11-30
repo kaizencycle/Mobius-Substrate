@@ -1,8 +1,8 @@
 {
   "schema": "MOBIUS_PULSE_V1",
-  "updated_at": "2026-11-30T05:08:34.498Z",
-  "cycle": "C-510",
-  "cycle_date": "2026-11-29",
+  "updated_at": "2026-11-30T17:47:21.168Z",
+  "cycle": "C-511",
+  "cycle_date": "2026-11-30",
   "aggregate": {
     "node_count": 5,
     "live_nodes": 2,
@@ -11,7 +11,7 @@
   "network_mii": 0,
   "terminal_snapshot": {
     "ok": true,
-    "gi": 0.63,
+    "gi": 0.74,
     "mode": "yellow",
     "cycle": "C-511"
   },
