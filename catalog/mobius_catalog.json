@@ -1,11 +1,11 @@
 {
   "mobius_catalog_version": "1.0.0",
-  "generated_at": "2026-12-01T18:53:07.319Z",
+  "generated_at": "2026-12-03T00:03:34.373Z",
   "repo": {
     "name": "Mobius-Substrate",
     "url": "https://github.com/kaizencycle/Mobius-Substrate",
     "default_branch": "main",
-    "commit": "5d99c27b8ad7304ecc0e6abd62a41c8a58ef80be"
+    "commit": "5066fdf6e7e83f734e95a87dbb521cf3a924e1a0"
   },
   "stats": {
     "epiconCount": 0,
