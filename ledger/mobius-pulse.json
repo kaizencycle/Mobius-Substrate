@@ -1,8 +1,8 @@
 {
   "schema": "MOBIUS_PULSE_V1",
-  "updated_at": "2026-12-03T08:28:05.182Z",
-  "cycle": "C-514",
-  "cycle_date": "2026-12-03",
+  "updated_at": "2026-12-04T06:54:54.614Z",
+  "cycle": "C-515",
+  "cycle_date": "2026-12-04",
   "aggregate": {
     "node_count": 5,
     "live_nodes": 2,
@@ -13,7 +13,7 @@
     "ok": true,
     "gi": 0.82,
     "mode": "green",
-    "cycle": "C-514"
+    "cycle": "C-515"
   },
   "notes": "Pulse is derived from cycle.json + mesh-aggregate + network-mii + optional Terminal snapshot-lite. HIVE and browser-shell should treat this file as read-only input."
 }
