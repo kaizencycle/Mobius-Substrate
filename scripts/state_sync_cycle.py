@@ -8,6 +8,7 @@ Civic Ledger /pulse/state (and optional /health) for journals/cycles/*.json.
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -16,9 +17,20 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 DEFAULT_LEDGER_BASE_URL = "https://civic-protocol-core-ledger.onrender.com"
+DEFAULT_TERMINAL_SNAPSHOT_LITE_URL = (
+    "https://mobius-civic-ai-terminal.vercel.app/api/terminal/snapshot-lite"
+)
+DEFAULT_TERMINAL_CYCLE_STATE_URL = (
+    "https://raw.githubusercontent.com/kaizencycle/mobius-civic-ai-terminal/"
+    "main/ledger/cycle-state.json"
+)
 
 ANCHOR_CYCLE = 288
 ANCHOR_DATE = date(2026, 4, 21)
+
+# Terminal publish-cycle-state cron is */10; federation consumer SLA (seconds).
+DEFAULT_TERMINAL_PUBLICATION_MAX_AGE_S = 900
+MAX_PUBLICATION_CLOCK_SKEW_S = 120
 
 # Replaced wholesale on each ledger refresh (avoids stale failure fields after retry).
 LEDGER_JOURNAL_KEYS = (
@@ -35,6 +47,31 @@ LEDGER_JOURNAL_KEYS = (
 
 
 @dataclass
+class TerminalCycleFetchResult:
+    verified: bool
+    cycle: str | None
+    source: str | None
+    as_of: str | None
+    fetched_at: str
+    withheld_reason: str | None
+    error: str | None
+    payload: dict[str, Any] | None
+
+
+@dataclass
+class OperationalCycleResolution:
+    cycle: str | None
+    stale: bool
+    regression_pending: bool
+    fail_closed: bool
+    withheld_reason: str | None
+    source: str | None
+    as_of: str | None
+    fetched_at: str
+    publication_age_seconds: float | None
+
+
+@dataclass
 class LedgerFetchResult:
     verified: bool
     withheld_reason: str | None
@@ -45,9 +82,272 @@ class LedgerFetchResult:
 
 
 def compute_cycle_id(today: date | None = None) -> str:
+    """Calendar fallback only — federation writers must prefer Terminal publication."""
     today = today or datetime.now(timezone.utc).date()
     cycle_n = ANCHOR_CYCLE + (today - ANCHOR_DATE).days
     return f"C-{cycle_n}"
+
+
+def cycle_number(cycle_id: str | None) -> int | None:
+    if not cycle_id:
+        return None
+    m = re.match(r"^C-(\d+)$", cycle_id.strip())
+    return int(m.group(1)) if m else None
+
+
+def _http_json(url: str, timeout: float = 15.0) -> dict[str, Any]:
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        payload = json.load(r)
+    if not isinstance(payload, dict):
+        raise json.JSONDecodeError("expected JSON object", url, 0)
+    return payload
+
+
+def _parse_publication_ts(value: str | None) -> datetime | None:
+    if not value or not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _validate_snapshot_lite(body: dict[str, Any]) -> tuple[str | None, str | None]:
+    if body.get("ok") is False:
+        return None, "SNAPSHOT_LITE_NOT_OK"
+    cycle = body.get("cycle") or body.get("scan_cycle")
+    if not cycle or cycle_number(str(cycle)) is None:
+        return None, "SNAPSHOT_LITE_CYCLE_MISSING"
+    schema = body.get("schema_version")
+    if schema is not None and schema != "MOBIUS_SNAPSHOT_LITE_1":
+        return None, "SNAPSHOT_LITE_SCHEMA_MISMATCH"
+    as_of = body.get("timestamp")
+    if not as_of:
+        return None, "PUBLICATION_TIMESTAMP_MISSING"
+    return str(cycle), str(as_of)
+
+
+def _validate_cycle_state_v2(body: dict[str, Any]) -> tuple[str | None, str | None]:
+    if body.get("schema") != "MOBIUS_CYCLE_STATE_V2":
+        return None, "CYCLE_STATE_SCHEMA_MISMATCH"
+    cycle = body.get("cycle")
+    if not cycle or cycle_number(str(cycle)) is None:
+        return None, "CYCLE_STATE_CYCLE_MISSING"
+    as_of = body.get("as_of") or body.get("fetched_at")
+    if not as_of:
+        return None, "PUBLICATION_TIMESTAMP_MISSING"
+    return str(cycle), str(as_of)
+
+
+def _publication_freshness(
+    as_of: str,
+    *,
+    fetched_at: str,
+    max_age_s: float,
+) -> tuple[bool, str | None, float | None]:
+    pub = _parse_publication_ts(as_of)
+    now = _parse_publication_ts(fetched_at)
+    if pub is None or now is None:
+        return False, "PUBLICATION_TIMESTAMP_INVALID", None
+    age = (now - pub).total_seconds()
+    if age < -MAX_PUBLICATION_CLOCK_SKEW_S:
+        return False, "PUBLICATION_TIMESTAMP_FUTURE", age
+    if age > max_age_s:
+        return False, "PUBLICATION_STALE", age
+    return True, None, age
+
+
+def fetch_terminal_operational_cycle(
+    snapshot_lite_url: str,
+    cycle_state_url: str,
+    *,
+    timeout: float = 15.0,
+    fetched_at: str | None = None,
+    max_age_s: float | None = None,
+) -> TerminalCycleFetchResult:
+    """Resolve operational Cycle from Terminal snapshot-lite, then cycle-state mirror."""
+    fetched_at = fetched_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    max_age_s = (
+        float(max_age_s)
+        if max_age_s is not None
+        else float(os.environ.get("TERMINAL_PUBLICATION_MAX_AGE_SECONDS") or DEFAULT_TERMINAL_PUBLICATION_MAX_AGE_S)
+    )
+    snap_url = (snapshot_lite_url or "").strip() or DEFAULT_TERMINAL_SNAPSHOT_LITE_URL
+    state_url = (cycle_state_url or "").strip() or DEFAULT_TERMINAL_CYCLE_STATE_URL
+    last_error = "all sources failed"
+
+    for label, url, validator in (
+        ("snapshot-lite", snap_url, _validate_snapshot_lite),
+        ("cycle-state-json", state_url, _validate_cycle_state_v2),
+    ):
+        if not url:
+            continue
+        try:
+            body = _http_json(url, timeout=timeout)
+        except (
+            urllib.error.URLError,
+            urllib.error.HTTPError,
+            json.JSONDecodeError,
+            TimeoutError,
+            OSError,
+        ) as e:
+            last_error = str(e)[:500]
+            continue
+        cycle, as_of = validator(body)
+        if not cycle:
+            last_error = as_of or f"invalid {label} payload"
+            continue
+        fresh, fresh_reason, _age = _publication_freshness(
+            as_of, fetched_at=fetched_at, max_age_s=max_age_s
+        )
+        if not fresh:
+            last_error = fresh_reason or "publication not fresh"
+            continue
+        return TerminalCycleFetchResult(
+            verified=True,
+            cycle=cycle,
+            source=label,
+            as_of=as_of,
+            fetched_at=fetched_at,
+            withheld_reason=None,
+            error=None,
+            payload=body,
+        )
+
+    withheld = "TERMINAL_CYCLE_UNREACHABLE"
+    if last_error in (
+        "PUBLICATION_STALE",
+        "PUBLICATION_TIMESTAMP_MISSING",
+        "PUBLICATION_TIMESTAMP_INVALID",
+        "PUBLICATION_TIMESTAMP_FUTURE",
+    ):
+        withheld = last_error
+
+    return TerminalCycleFetchResult(
+        verified=False,
+        cycle=None,
+        source=None,
+        as_of=None,
+        fetched_at=fetched_at,
+        withheld_reason=withheld,
+        error=last_error,
+        payload=None,
+    )
+
+
+def resolve_operational_cycle(
+    previous_cycle: str | None,
+    terminal: TerminalCycleFetchResult,
+    *,
+    max_age_s: float | None = None,
+) -> OperationalCycleResolution:
+    """Apply Terminal-backed operational Cycle; never invent or locally increment."""
+    fetched_at = terminal.fetched_at
+    pub_age: float | None = None
+    if terminal.verified and terminal.cycle and terminal.as_of:
+        fresh, fresh_reason, pub_age = _publication_freshness(
+            terminal.as_of,
+            fetched_at=fetched_at,
+            max_age_s=float(
+                max_age_s
+                if max_age_s is not None
+                else float(
+                    os.environ.get("TERMINAL_PUBLICATION_MAX_AGE_SECONDS")
+                    or DEFAULT_TERMINAL_PUBLICATION_MAX_AGE_S
+                )
+            ),
+        )
+        if not fresh:
+            terminal = TerminalCycleFetchResult(
+                verified=False,
+                cycle=terminal.cycle,
+                source=terminal.source,
+                as_of=terminal.as_of,
+                fetched_at=fetched_at,
+                withheld_reason=fresh_reason,
+                error=fresh_reason,
+                payload=terminal.payload,
+            )
+
+    if terminal.verified and terminal.cycle:
+        prev_n = cycle_number(previous_cycle)
+        new_n = cycle_number(terminal.cycle)
+        if prev_n is not None and new_n is not None and new_n < prev_n:
+            return OperationalCycleResolution(
+                cycle=previous_cycle,
+                stale=True,
+                regression_pending=True,
+                fail_closed=True,
+                withheld_reason="CYCLE_REGRESSION_PENDING_RECONCILIATION",
+                source=terminal.source,
+                as_of=terminal.as_of,
+                fetched_at=terminal.fetched_at,
+                publication_age_seconds=pub_age,
+            )
+        return OperationalCycleResolution(
+            cycle=terminal.cycle,
+            stale=False,
+            regression_pending=False,
+            fail_closed=False,
+            withheld_reason=None,
+            source=terminal.source,
+            as_of=terminal.as_of,
+            fetched_at=terminal.fetched_at,
+            publication_age_seconds=pub_age,
+        )
+
+    if previous_cycle:
+        return OperationalCycleResolution(
+            cycle=previous_cycle,
+            stale=True,
+            regression_pending=False,
+            fail_closed=False,
+            withheld_reason=terminal.withheld_reason or "TERMINAL_CYCLE_UNREACHABLE",
+            source=None,
+            as_of=None,
+            fetched_at=terminal.fetched_at,
+            publication_age_seconds=None,
+        )
+
+    return OperationalCycleResolution(
+        cycle=None,
+        stale=True,
+        regression_pending=False,
+        fail_closed=True,
+        withheld_reason=terminal.withheld_reason or "TERMINAL_CYCLE_UNREACHABLE",
+        source=None,
+        as_of=None,
+        fetched_at=terminal.fetched_at,
+        publication_age_seconds=None,
+    )
+
+
+def operational_cycle_date(
+    resolution: OperationalCycleResolution,
+    *,
+    existing_date: str | None = None,
+) -> date | None:
+    if resolution.stale and existing_date:
+        try:
+            return date.fromisoformat(existing_date[:10])
+        except ValueError:
+            pass
+    if resolution.as_of and not resolution.stale:
+        parsed = _parse_publication_ts(resolution.as_of)
+        if parsed:
+            return parsed.date()
+    if existing_date and not resolution.stale:
+        try:
+            return date.fromisoformat(existing_date[:10])
+        except ValueError:
+            pass
+    return None
 
 
 def fetch_ledger_pulse(base_url: str, timeout: float = 15.0) -> LedgerFetchResult:
