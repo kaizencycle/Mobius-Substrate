@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from scripts.state_sync_cycle import (
     LedgerFetchResult,
+    TerminalCycleFetchResult,
     apply_cycle_writer_hygiene,
     build_ledger_journal_fields,
     compute_cycle_id,
@@ -17,8 +18,59 @@ from scripts.state_sync_cycle import (
     is_atlas_cycle_journal,
     is_cycle_scoped_open_flag,
     merge_journal_record,
+    resolve_operational_cycle,
     should_refresh_ledger_fields,
 )
+
+
+class TestTerminalOperationalCycle(unittest.TestCase):
+    def test_resolve_from_snapshot_lite(self):
+        terminal = TerminalCycleFetchResult(
+            verified=True,
+            cycle="C-525",
+            source="snapshot-lite",
+            as_of="2026-12-14T16:44:41.354Z",
+            fetched_at="2026-12-14T16:50:00Z",
+            withheld_reason=None,
+            error=None,
+            payload={"cycle": "C-525"},
+        )
+        res = resolve_operational_cycle("C-524", terminal)
+        self.assertEqual(res.cycle, "C-525")
+        self.assertFalse(res.stale)
+        self.assertFalse(res.regression_pending)
+
+    def test_reject_regression_pending(self):
+        terminal = TerminalCycleFetchResult(
+            verified=True,
+            cycle="C-520",
+            source="snapshot-lite",
+            as_of="2026-12-14T16:44:41.354Z",
+            fetched_at="2026-12-14T16:50:00Z",
+            withheld_reason=None,
+            error=None,
+            payload={"cycle": "C-520"},
+        )
+        res = resolve_operational_cycle("C-524", terminal)
+        self.assertEqual(res.cycle, "C-524")
+        self.assertTrue(res.stale)
+        self.assertTrue(res.regression_pending)
+
+    def test_terminal_unreachable_retains_previous(self):
+        terminal = TerminalCycleFetchResult(
+            verified=False,
+            cycle=None,
+            source=None,
+            as_of=None,
+            fetched_at="2026-12-14T16:50:00Z",
+            withheld_reason="TERMINAL_CYCLE_UNREACHABLE",
+            error="timeout",
+            payload=None,
+        )
+        res = resolve_operational_cycle("C-524", terminal)
+        self.assertEqual(res.cycle, "C-524")
+        self.assertTrue(res.stale)
+        self.assertEqual(res.withheld_reason, "TERMINAL_CYCLE_UNREACHABLE")
 
 
 class TestComputeCycle(unittest.TestCase):

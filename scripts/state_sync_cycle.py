@@ -16,6 +16,13 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 DEFAULT_LEDGER_BASE_URL = "https://civic-protocol-core-ledger.onrender.com"
+DEFAULT_TERMINAL_SNAPSHOT_LITE_URL = (
+    "https://mobius-civic-ai-terminal.vercel.app/api/terminal/snapshot-lite"
+)
+DEFAULT_TERMINAL_CYCLE_STATE_URL = (
+    "https://raw.githubusercontent.com/kaizencycle/mobius-civic-ai-terminal/"
+    "main/ledger/cycle-state.json"
+)
 
 ANCHOR_CYCLE = 288
 ANCHOR_DATE = date(2026, 4, 21)
@@ -35,6 +42,29 @@ LEDGER_JOURNAL_KEYS = (
 
 
 @dataclass
+class TerminalCycleFetchResult:
+    verified: bool
+    cycle: str | None
+    source: str | None
+    as_of: str | None
+    fetched_at: str
+    withheld_reason: str | None
+    error: str | None
+    payload: dict[str, Any] | None
+
+
+@dataclass
+class OperationalCycleResolution:
+    cycle: str
+    stale: bool
+    regression_pending: bool
+    withheld_reason: str | None
+    source: str | None
+    as_of: str | None
+    fetched_at: str
+
+
+@dataclass
 class LedgerFetchResult:
     verified: bool
     withheld_reason: str | None
@@ -45,9 +75,150 @@ class LedgerFetchResult:
 
 
 def compute_cycle_id(today: date | None = None) -> str:
+    """Calendar fallback only — federation writers must prefer Terminal publication."""
     today = today or datetime.now(timezone.utc).date()
     cycle_n = ANCHOR_CYCLE + (today - ANCHOR_DATE).days
     return f"C-{cycle_n}"
+
+
+def cycle_number(cycle_id: str | None) -> int | None:
+    if not cycle_id:
+        return None
+    m = re.match(r"^C-(\d+)$", cycle_id.strip())
+    return int(m.group(1)) if m else None
+
+
+def _http_json(url: str, timeout: float = 15.0) -> dict[str, Any]:
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.load(r)
+
+
+def fetch_terminal_operational_cycle(
+    snapshot_lite_url: str,
+    cycle_state_url: str,
+    *,
+    timeout: float = 15.0,
+    fetched_at: str | None = None,
+) -> TerminalCycleFetchResult:
+    """Resolve operational Cycle from Terminal snapshot-lite, then cycle-state mirror."""
+    fetched_at = fetched_at or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    snap_url = (snapshot_lite_url or "").strip() or DEFAULT_TERMINAL_SNAPSHOT_LITE_URL
+    state_url = (cycle_state_url or "").strip() or DEFAULT_TERMINAL_CYCLE_STATE_URL
+    last_error = "all sources failed"
+
+    for label, url, parser in (
+        (
+            "snapshot-lite",
+            snap_url,
+            lambda body: body.get("cycle") or body.get("scan_cycle"),
+        ),
+        (
+            "cycle-state-json",
+            state_url,
+            lambda body: body.get("cycle")
+            if body.get("schema") == "MOBIUS_CYCLE_STATE_V2"
+            else None,
+        ),
+    ):
+        if not url:
+            continue
+        try:
+            body = _http_json(url, timeout=timeout)
+        except (
+            urllib.error.URLError,
+            urllib.error.HTTPError,
+            json.JSONDecodeError,
+            TimeoutError,
+            OSError,
+        ) as e:
+            last_error = str(e)[:500]
+            continue
+        cycle = parser(body)
+        if not cycle or cycle_number(cycle) is None:
+            last_error = f"no operational cycle in {label} payload"
+            continue
+        as_of = body.get("timestamp") or body.get("as_of") or body.get("fetched_at")
+        return TerminalCycleFetchResult(
+            verified=True,
+            cycle=str(cycle),
+            source=label,
+            as_of=str(as_of) if as_of else None,
+            fetched_at=fetched_at,
+            withheld_reason=None,
+            error=None,
+            payload=body,
+        )
+
+    return TerminalCycleFetchResult(
+        verified=False,
+        cycle=None,
+        source=None,
+        as_of=None,
+        fetched_at=fetched_at,
+        withheld_reason="TERMINAL_CYCLE_UNREACHABLE",
+        error=locals().get("last_error", "all sources failed"),
+        payload=None,
+    )
+
+
+def resolve_operational_cycle(
+    previous_cycle: str | None,
+    terminal: TerminalCycleFetchResult,
+) -> OperationalCycleResolution:
+    """Apply Terminal-backed operational Cycle; never invent or locally increment."""
+    if terminal.verified and terminal.cycle:
+        prev_n = cycle_number(previous_cycle)
+        new_n = cycle_number(terminal.cycle)
+        if prev_n is not None and new_n is not None and new_n < prev_n:
+            return OperationalCycleResolution(
+                cycle=previous_cycle,
+                stale=True,
+                regression_pending=True,
+                withheld_reason="CYCLE_REGRESSION_PENDING_RECONCILIATION",
+                source=terminal.source,
+                as_of=terminal.as_of,
+                fetched_at=terminal.fetched_at,
+            )
+        return OperationalCycleResolution(
+            cycle=terminal.cycle,
+            stale=False,
+            regression_pending=False,
+            withheld_reason=None,
+            source=terminal.source,
+            as_of=terminal.as_of,
+            fetched_at=terminal.fetched_at,
+        )
+
+    if previous_cycle:
+        return OperationalCycleResolution(
+            cycle=previous_cycle,
+            stale=True,
+            regression_pending=False,
+            withheld_reason=terminal.withheld_reason or "TERMINAL_CYCLE_UNREACHABLE",
+            source=None,
+            as_of=None,
+            fetched_at=terminal.fetched_at,
+        )
+
+    # No prior state and Terminal unreachable — fail closed (do not calendar-increment).
+    return OperationalCycleResolution(
+        cycle=previous_cycle or "C-0",
+        stale=True,
+        regression_pending=False,
+        withheld_reason=terminal.withheld_reason or "TERMINAL_CYCLE_UNREACHABLE",
+        source=None,
+        as_of=None,
+        fetched_at=terminal.fetched_at,
+    )
+
+
+def operational_cycle_date(resolution: OperationalCycleResolution) -> date:
+    if resolution.as_of and len(resolution.as_of) >= 10:
+        try:
+            return date.fromisoformat(resolution.as_of[:10])
+        except ValueError:
+            pass
+    return datetime.now(timezone.utc).date()
 
 
 def fetch_ledger_pulse(base_url: str, timeout: float = 15.0) -> LedgerFetchResult:

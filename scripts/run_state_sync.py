@@ -13,12 +13,16 @@ sys.path.insert(0, str(_SCRIPTS))
 
 from state_sync_cycle import (  # noqa: E402
     DEFAULT_LEDGER_BASE_URL,
+    DEFAULT_TERMINAL_CYCLE_STATE_URL,
+    DEFAULT_TERMINAL_SNAPSHOT_LITE_URL,
     apply_cycle_writer_hygiene,
     build_ledger_journal_fields,
-    compute_cycle_id,
     fetch_ledger_pulse,
+    fetch_terminal_operational_cycle,
     is_atlas_cycle_journal,
     merge_journal_record,
+    operational_cycle_date,
+    resolve_operational_cycle,
     should_refresh_ledger_fields,
 )
 
@@ -26,9 +30,28 @@ ROOT = _SCRIPTS.parent
 
 
 def main() -> int:
-    today = datetime.now(timezone.utc).date()
-    cycle = compute_cycle_id(today)
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    cycle_path = ROOT / "cycle.json"
+    with cycle_path.open() as f:
+        c = json.load(f)
+
+    snapshot_url = (
+        os.environ.get("TERMINAL_SNAPSHOT_LITE_URL", "").strip()
+        or str(c.get("snapshot_lite") or "").strip()
+        or DEFAULT_TERMINAL_SNAPSHOT_LITE_URL
+    )
+    cycle_state_url = (
+        os.environ.get("TERMINAL_CYCLE_STATE_URL", "").strip()
+        or DEFAULT_TERMINAL_CYCLE_STATE_URL
+    )
+    terminal_fetch = fetch_terminal_operational_cycle(
+        snapshot_url, cycle_state_url, fetched_at=now
+    )
+    prev = c.get("current_cycle")
+    resolution = resolve_operational_cycle(prev, terminal_fetch)
+    cycle = resolution.cycle
+    today = operational_cycle_date(resolution)
 
     base = (
         os.environ.get("LEDGER_BASE_URL", "").strip()
@@ -38,18 +61,46 @@ def main() -> int:
     fetch = fetch_ledger_pulse(base)
     ledger_fields = build_ledger_journal_fields(fetch, now)
 
-    cycle_path = ROOT / "cycle.json"
-    with cycle_path.open() as f:
-        c = json.load(f)
-
-    prev = c.get("current_cycle")
     c["current_cycle"] = cycle
     c["date"] = today.isoformat()
     c["last_updated"] = now
     c["last_state_snapshot"] = cycle
+    c["operational_cycle_source"] = resolution.source
+    c["operational_cycle_fetched_at"] = resolution.fetched_at
+    c["operational_cycle_stale"] = resolution.stale
+    if resolution.as_of:
+        c["operational_cycle_as_of"] = resolution.as_of
+    else:
+        c.pop("operational_cycle_as_of", None)
+    if resolution.withheld_reason:
+        c["operational_cycle_withheld_reason"] = resolution.withheld_reason
+    else:
+        c.pop("operational_cycle_withheld_reason", None)
+    if resolution.regression_pending:
+        c["open_flags"] = list(
+            dict.fromkeys(
+                [
+                    *(c.get("open_flags") or []),
+                    "cycle-regression-pending-reconciliation",
+                ]
+            )
+        )
+        print(
+            "::error::Terminal cycle regression pending reconciliation "
+            f"(previous={prev}, terminal={terminal_fetch.cycle})"
+        )
     apply_cycle_writer_hygiene(c, previous_cycle=prev, new_cycle=cycle, fetch=fetch)
+    if prev != cycle and resolution.source and not resolution.stale:
+        advance_note = f"Synchronized {prev} -> {cycle} from Terminal ({resolution.source})."
+    elif resolution.stale:
+        advance_note = (
+            f"Retained operational cycle {cycle} (stale). "
+            f"Terminal publication withheld: {resolution.withheld_reason}."
+        )
+    else:
+        advance_note = f"Operational cycle {cycle} unchanged (Terminal {resolution.source})."
     note = (
-        f"Auto-sync by mobius-bot (deterministic, no LLM). Advanced {prev} -> {cycle}. "
+        f"Auto-sync by mobius-bot (deterministic, no LLM). {advance_note} "
         + (
             "GI refreshed from ledger /pulse/state."
             if fetch.verified and fetch.snapshot and fetch.snapshot.get("gi") is not None
@@ -112,6 +163,9 @@ def main() -> int:
         print(f"::warning::ledger pulse not verified: {fetch.withheld_reason} ({fetch.error})")
     elif fetch.snapshot and fetch.snapshot.get("gi") is None:
         print("::warning::ledger /pulse/state returned gi=null — ledger_verified true, gi not attested in cycle.json")
+
+    if resolution.regression_pending:
+        return 1
 
     return 0
 
