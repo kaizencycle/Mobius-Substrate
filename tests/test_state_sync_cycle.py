@@ -10,6 +10,9 @@ from unittest.mock import patch
 from scripts.state_sync_cycle import (
     LedgerFetchResult,
     TerminalCycleFetchResult,
+    _publication_freshness,
+    _validate_cycle_state_v2,
+    _validate_snapshot_lite,
     apply_cycle_writer_hygiene,
     build_ledger_journal_fields,
     compute_cycle_id,
@@ -18,6 +21,7 @@ from scripts.state_sync_cycle import (
     is_atlas_cycle_journal,
     is_cycle_scoped_open_flag,
     merge_journal_record,
+    operational_cycle_date,
     resolve_operational_cycle,
     should_refresh_ledger_fields,
 )
@@ -55,6 +59,7 @@ class TestTerminalOperationalCycle(unittest.TestCase):
         self.assertEqual(res.cycle, "C-524")
         self.assertTrue(res.stale)
         self.assertTrue(res.regression_pending)
+        self.assertTrue(res.fail_closed)
 
     def test_terminal_unreachable_retains_previous(self):
         terminal = TerminalCycleFetchResult(
@@ -71,6 +76,82 @@ class TestTerminalOperationalCycle(unittest.TestCase):
         self.assertEqual(res.cycle, "C-524")
         self.assertTrue(res.stale)
         self.assertEqual(res.withheld_reason, "TERMINAL_CYCLE_UNREACHABLE")
+
+    def test_cold_start_fail_closed_without_fabricated_cycle(self):
+        terminal = TerminalCycleFetchResult(
+            verified=False,
+            cycle=None,
+            source=None,
+            as_of=None,
+            fetched_at="2026-12-14T16:50:00Z",
+            withheld_reason="TERMINAL_CYCLE_UNREACHABLE",
+            error="timeout",
+            payload=None,
+        )
+        res = resolve_operational_cycle(None, terminal)
+        self.assertIsNone(res.cycle)
+        self.assertTrue(res.fail_closed)
+
+    def test_stale_retention_preserves_existing_date(self):
+        terminal = TerminalCycleFetchResult(
+            verified=False,
+            cycle=None,
+            source=None,
+            as_of=None,
+            fetched_at="2026-12-14T16:50:00Z",
+            withheld_reason="TERMINAL_CYCLE_UNREACHABLE",
+            error="timeout",
+            payload=None,
+        )
+        res = resolve_operational_cycle("C-524", terminal)
+        kept = operational_cycle_date(res, existing_date="2026-12-13")
+        self.assertEqual(kept, date(2026, 12, 13))
+
+    def test_fresh_sync_uses_publication_date(self):
+        terminal = TerminalCycleFetchResult(
+            verified=True,
+            cycle="C-525",
+            source="snapshot-lite",
+            as_of="2026-12-14T16:44:41.354Z",
+            fetched_at="2026-12-14T16:50:00Z",
+            withheld_reason=None,
+            error=None,
+            payload={"cycle": "C-525"},
+        )
+        res = resolve_operational_cycle("C-524", terminal)
+        synced = operational_cycle_date(res, existing_date="2026-12-13")
+        self.assertEqual(synced, date(2026, 12, 14))
+
+
+class TestTerminalPublicationValidation(unittest.TestCase):
+    def test_snapshot_lite_requires_timestamp(self):
+        cycle, err = _validate_snapshot_lite({"cycle": "C-525"})
+        self.assertIsNone(cycle)
+        self.assertEqual(err, "PUBLICATION_TIMESTAMP_MISSING")
+
+    def test_cycle_state_v2_schema(self):
+        cycle, err = _validate_cycle_state_v2({"schema": "MOBIUS_CYCLE_STATE_V1", "cycle": "C-525"})
+        self.assertIsNone(cycle)
+        self.assertEqual(err, "CYCLE_STATE_SCHEMA_MISMATCH")
+
+    def test_stale_publication_rejected(self):
+        ok, reason, age = _publication_freshness(
+            "2026-12-14T15:00:00Z",
+            fetched_at="2026-12-14T16:50:00Z",
+            max_age_s=900,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "PUBLICATION_STALE")
+        self.assertGreater(age or 0, 900)
+
+    def test_future_publication_rejected(self):
+        ok, reason, _age = _publication_freshness(
+            "2026-12-14T18:00:00Z",
+            fetched_at="2026-12-14T16:50:00Z",
+            max_age_s=900,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(reason, "PUBLICATION_TIMESTAMP_FUTURE")
 
 
 class TestComputeCycle(unittest.TestCase):

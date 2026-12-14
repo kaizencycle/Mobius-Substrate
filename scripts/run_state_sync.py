@@ -49,9 +49,29 @@ def main() -> int:
         snapshot_url, cycle_state_url, fetched_at=now
     )
     prev = c.get("current_cycle")
+    existing_date = c.get("date")
     resolution = resolve_operational_cycle(prev, terminal_fetch)
+
+    if resolution.fail_closed:
+        reason = resolution.withheld_reason or "OPERATIONAL_CYCLE_FAIL_CLOSED"
+        if resolution.regression_pending:
+            print(
+                "::error::Terminal cycle regression pending reconciliation "
+                f"(previous={prev}, terminal={terminal_fetch.cycle})"
+            )
+        else:
+            print(f"::error::Operational cycle writer fail-closed: {reason}")
+        return 1
+
     cycle = resolution.cycle
-    today = operational_cycle_date(resolution)
+    if not cycle:
+        print("::error::Operational cycle writer has no cycle pointer — aborting")
+        return 1
+
+    today = operational_cycle_date(resolution, existing_date=existing_date)
+    if today is None:
+        print("::error::Cannot derive operational cycle date without prior date")
+        return 1
 
     base = (
         os.environ.get("LEDGER_BASE_URL", "").strip()
@@ -62,12 +82,19 @@ def main() -> int:
     ledger_fields = build_ledger_journal_fields(fetch, now)
 
     c["current_cycle"] = cycle
-    c["date"] = today.isoformat()
+    if not resolution.stale:
+        c["date"] = today.isoformat()
     c["last_updated"] = now
     c["last_state_snapshot"] = cycle
     c["operational_cycle_source"] = resolution.source
     c["operational_cycle_fetched_at"] = resolution.fetched_at
     c["operational_cycle_stale"] = resolution.stale
+    if resolution.publication_age_seconds is not None:
+        c["operational_cycle_publication_age_s"] = round(
+            resolution.publication_age_seconds, 3
+        )
+    else:
+        c.pop("operational_cycle_publication_age_s", None)
     if resolution.as_of:
         c["operational_cycle_as_of"] = resolution.as_of
     else:
@@ -76,19 +103,7 @@ def main() -> int:
         c["operational_cycle_withheld_reason"] = resolution.withheld_reason
     else:
         c.pop("operational_cycle_withheld_reason", None)
-    if resolution.regression_pending:
-        c["open_flags"] = list(
-            dict.fromkeys(
-                [
-                    *(c.get("open_flags") or []),
-                    "cycle-regression-pending-reconciliation",
-                ]
-            )
-        )
-        print(
-            "::error::Terminal cycle regression pending reconciliation "
-            f"(previous={prev}, terminal={terminal_fetch.cycle})"
-        )
+
     apply_cycle_writer_hygiene(c, previous_cycle=prev, new_cycle=cycle, fetch=fetch)
     if prev != cycle and resolution.source and not resolution.stale:
         advance_note = f"Synchronized {prev} -> {cycle} from Terminal ({resolution.source})."
@@ -143,11 +158,14 @@ def main() -> int:
         "ledger_verified": fetch.verified,
         "ledger_witness_url": fetch.witness_url,
         "gi_attested_this_cycle": c.get("gi_attested_this_cycle", False),
+        "operational_cycle_stale": resolution.stale,
     }
     if fetch.withheld_reason:
         health["ledger_withheld_reason"] = fetch.withheld_reason
     if c.get("gi_withheld_reason"):
         health["gi_withheld_reason"] = c["gi_withheld_reason"]
+    if resolution.withheld_reason:
+        health["operational_cycle_withheld_reason"] = resolution.withheld_reason
 
     with (ROOT / "STATE" / "writer-health.json").open("w") as f:
         json.dump(health, f, indent=2)
@@ -163,9 +181,6 @@ def main() -> int:
         print(f"::warning::ledger pulse not verified: {fetch.withheld_reason} ({fetch.error})")
     elif fetch.snapshot and fetch.snapshot.get("gi") is None:
         print("::warning::ledger /pulse/state returned gi=null — ledger_verified true, gi not attested in cycle.json")
-
-    if resolution.regression_pending:
-        return 1
 
     return 0
 
