@@ -1,14 +1,14 @@
 # Divergence Dashboard
 
 **Repo:** `kaizencycle/Mobius-Substrate`  
-**Generated:** `2026-12-14T07:44:19Z`  
-**Open PRs:** `7`
+**Generated:** `2026-12-15T09:59:01Z`  
+**Open PRs:** `6`
 
 ## Summary
 
 | Severity | Count |
 |----------|-------|
-| 🔴 High | 2 |
+| 🔴 High | 1 |
 | 🟡 Medium | 0 |
 | 🟢 Low | 1 |
 | ⚪ Unknown | 4 |
@@ -18,7 +18,6 @@
 
 | Sev | PR | Title | Author | EPICON | Gate | Mode | Updated |
 |-----|---:|-------|--------|--------|------|------|---------|
-| 🔴 high | [#419](https://github.com/kaizencycle/Mobius-Substrate/pull/419) | canon(C-368): prime reserve blocks cold canon (194... | @kaizencycle | ? | ? | — | 2026-08-08 |
 | 🔴 high | [#451](https://github.com/kaizencycle/Mobius-Substrate/pull/451) | chore(deps): bump the npm-minor-patch group across... | @dependabot[bot] | ? | ? | — | 2026-09-21 |
 | 🟢 low | [#408](https://github.com/kaizencycle/Mobius-Substrate/pull/408) | chore(deps): bump the actions group across 1 direc... | @dependabot[bot] | ? | ? | — | 2026-09-21 |
 | ⚪ unknown | [#344](https://github.com/kaizencycle/Mobius-Substrate/pull/344) | chore(deps): bump zustand from 4.5.7 to 5.0.14 | @dependabot[bot] | ? | ? | — | 2026-06-30 |

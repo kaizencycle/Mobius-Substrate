@@ -1,6 +1,6 @@
 {
   "repo": "kaizencycle/Mobius-Substrate",
-  "updated_at": "2026-12-14T07:44:19Z",
+  "updated_at": "2026-12-15T09:59:01Z",
   "events": [
     {
       "ts": "2026-01-05T01:23:06Z",
@@ -1219,6 +1219,14 @@
       "pr": 447,
       "url": "https://github.com/kaizencycle/Mobius-Substrate/pull/447",
       "severity": "low",
+      "detail": "PR closed/merged"
+    },
+    {
+      "ts": "2026-12-15T09:59:01Z",
+      "type": "pr_closed",
+      "pr": 419,
+      "url": "https://github.com/kaizencycle/Mobius-Substrate/pull/419",
+      "severity": "high",
       "detail": "PR closed/merged"
     }
   ]

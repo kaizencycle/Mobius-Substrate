@@ -1,35 +1,15 @@
 {
   "repo": "kaizencycle/Mobius-Substrate",
-  "generated_at": "2026-12-14T07:44:19Z",
-  "open_pr_count": 7,
+  "generated_at": "2026-12-15T09:59:01Z",
+  "open_pr_count": 6,
   "by_severity": {
-    "high": 2,
+    "high": 1,
     "medium": 0,
     "low": 1,
     "unknown": 4
   },
   "emergency_count": 0,
   "items": [
-    {
-      "pr": 419,
-      "title": "canon(C-368): prime reserve blocks cold canon (194 blocks)",
-      "url": "https://github.com/kaizencycle/Mobius-Substrate/pull/419",
-      "author": "kaizencycle",
-      "updated_at": "2026-08-08T14:55:17Z",
-      "created_at": "2026-07-23T23:41:37Z",
-      "labels": [
-        "scope:specs",
-        "needs-custodian-review"
-      ],
-      "mode": "normal",
-      "has_debt": false,
-      "severity": "high",
-      "justification_hash": "6278f3908188bbe4665dbac6cde3a6b08eb6d2b6de56d8628359247de6d06bc7",
-      "checks": {
-        "epicon": "unknown",
-        "merge_gate": "unknown"
-      }
-    },
     {
       "pr": 451,
       "title": "chore(deps): bump the npm-minor-patch group across 1 directory with 22 updates",
