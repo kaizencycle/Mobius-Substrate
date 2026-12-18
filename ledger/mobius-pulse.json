@@ -1,8 +1,8 @@
 {
   "schema": "MOBIUS_PULSE_V1",
-  "updated_at": "2026-12-18T06:01:15.267Z",
-  "cycle": "C-528",
-  "cycle_date": "2026-12-17",
+  "updated_at": "2026-12-18T13:29:51.858Z",
+  "cycle": "C-529",
+  "cycle_date": "2026-12-18",
   "aggregate": {
     "node_count": 5,
     "live_nodes": 2,
