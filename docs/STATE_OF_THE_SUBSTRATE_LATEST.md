@@ -1,6 +1,6 @@
 # State of the Substrate — Latest
 
-**Cycle:** C-416  
+**Cycle:** C-532  
 **Updated:** 2026-08-28  
 **GI:** editorial carry-forward *(unresolved — not constitutional truth; use Live strip below for Terminal snapshot — do not average `cycle.json` 0.9, live KV readings, or ledger null; C-416 governance review Job #2 merged `gi_attested_this_cycle`/`gi_withheld_reason` into the `mobius-bot-state-sync` writer code — these fields are not yet present in the currently-committed `cycle.json` and will populate on that job's next scheduled run, not retroactively)*  
 **Custodian:** Michael (kaizencycle)  
