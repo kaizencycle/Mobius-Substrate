@@ -134,7 +134,7 @@ export const EvidenceResolveInputSchema = z.object({
 });
 
 export const HermesCandidateSubmissionSchema = z.object({
-  producer: z.literal('HERMES'),
+  producer: z.union([z.literal('HERMES'), z.literal('WATCHTOWER')]),
   runId: z.string().min(1),
   observations: z.array(
     z.object({

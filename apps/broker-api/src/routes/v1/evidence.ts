@@ -97,7 +97,7 @@ function handleError(err: unknown, _req: Request, res: Response, next: NextFunct
     res.status(400).json({ ok: false, error: 'validation_failed', details: err.flatten() });
     return;
   }
-  if (err instanceof Error && err.message.includes('HERMES cannot')) {
+  if (err instanceof Error && err.message.includes('Evidence candidates cannot')) {
     res.status(400).json({ ok: false, error: err.message });
     return;
   }
