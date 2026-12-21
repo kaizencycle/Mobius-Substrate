@@ -8,6 +8,15 @@
 - **CPC / MOBIUS.md** authority boundaries unchanged: Watchtower must not append ledger facts without existing reviewed writers.
 - **`cycle.json`** may mirror Terminal cycle; Watchtower runs must not treat Substrate mirror as sole cycle source when snapshot-lite is available.
 
+## Cycle authority (remediation pass)
+
+| Source | Observed |
+|--------|----------|
+| Terminal snapshot-lite @ 2026-12-21T17:35:01.974Z | `cycle=C-532`, `cycle_source=calendar`, `deployment.commit_sha=7c4dc79f…` |
+| Substrate [`cycle.json`](../cycle.json) | `current_cycle: C-532` (`last_updated: 2026-12-21T11:42:02Z`) |
+
+Watchtower pilot runs must re-read snapshot-lite at execution time; do not use stale editorial `C-416` handbook metadata as operational cycle truth.
+
 ## Baseline
 
 | Item | Value (agent VM, 2026-12-21) |
