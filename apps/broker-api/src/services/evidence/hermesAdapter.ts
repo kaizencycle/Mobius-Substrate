@@ -20,7 +20,7 @@ export function parseHermesSubmission(input: unknown): HermesCandidateSubmission
   }
   for (const obs of parsed.observations) {
     if (obs.claimClass === 'INFERRED' || obs.claimClass === 'CORROBORATED') {
-      throw new Error('HERMES cannot submit INFERRED or CORROBORATED claim classes.');
+      throw new Error('Evidence candidates cannot submit INFERRED or CORROBORATED claim classes.');
     }
   }
   return parsed;

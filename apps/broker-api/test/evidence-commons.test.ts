@@ -461,6 +461,34 @@ describe('HERMES candidate ingestion', () => {
     expect(first.accepted).toHaveLength(1);
     expect(second.skipped).toHaveLength(1);
   });
+
+  it('accepts WATCHTOWER producer for Phase I gateway intake', async () => {
+    const repo = freshRepo();
+    const result = await ingestHermesCandidates(
+      {
+        producer: 'WATCHTOWER',
+        runId: 'run-watchtower-pr2',
+        observations: [
+          {
+            subject: 'USGS earthquake feed',
+            observation: 'Registered public source fetch — provisional.',
+            claimClass: 'OBSERVED',
+            source: {
+              providerId: 'earthquake.usgs.gov',
+              sourceUrl: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson',
+              acquiredAt: new Date().toISOString(),
+            },
+          },
+        ],
+        inferences: [],
+        recommendations: [],
+        sources: [{ id: 'earthquake.usgs.gov', type: 'watchtower_registered_url' }],
+      },
+      repo,
+    );
+    expect(result.errors).toHaveLength(0);
+    expect(result.accepted).toHaveLength(1);
+  });
 });
 
 describe('Single-flight acquisition', () => {
