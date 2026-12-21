@@ -1,6 +1,6 @@
 {
-  "current_cycle": "C-531",
-  "date": "2026-12-20",
+  "current_cycle": "C-532",
+  "date": "2026-12-21",
   "gi": 0.9,
   "mode": "yellow",
   "canonical_domain": "https://mobius-substrate.com",
@@ -10,8 +10,8 @@
   "snapshot": "https://terminal.mobius-substrate.com/api/terminal/snapshot",
   "vault_status": "https://terminal.mobius-substrate.com/api/vault/status",
   "vault_seals": "https://terminal.mobius-substrate.com/api/vault/seal",
-  "last_updated": "2026-12-20T10:02:08Z",
-  "previous_cycle": "C-530",
+  "last_updated": "2026-12-21T11:42:02Z",
+  "previous_cycle": "C-531",
   "updated_by": "mobius-bot-state-sync",
   "vault": {
     "authority_class": "editorial_stale_superseded",
@@ -60,13 +60,13 @@
     "mic-wallet-render-crash-loop"
   ],
   "doc_version": "2.3.0",
-  "last_state_snapshot": "C-531",
-  "notes": "Auto-sync by mobius-bot (deterministic, no LLM). Synchronized C-530 -> C-531 from Terminal (snapshot-lite). Ledger pulse fetched; GI not updated (unreachable, absent, or null in pulse).",
+  "last_state_snapshot": "C-532",
+  "notes": "Auto-sync by mobius-bot (deterministic, no LLM). Synchronized C-531 -> C-532 from Terminal (snapshot-lite). Ledger pulse fetched; GI not updated (unreachable, absent, or null in pulse).",
   "gi_attested_this_cycle": false,
   "gi_withheld_reason": "LEDGER_PULSE_UNREACHABLE",
   "operational_cycle_source": "snapshot-lite",
-  "operational_cycle_fetched_at": "2026-12-20T10:02:08Z",
+  "operational_cycle_fetched_at": "2026-12-21T11:42:02Z",
   "operational_cycle_stale": false,
-  "operational_cycle_publication_age_s": -0.654,
-  "operational_cycle_as_of": "2026-12-20T10:02:08.654Z"
+  "operational_cycle_publication_age_s": -0.879,
+  "operational_cycle_as_of": "2026-12-21T11:42:02.879Z"
 }
