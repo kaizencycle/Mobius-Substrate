@@ -1,15 +1,15 @@
 {
   "mobius_catalog_version": "1.0.0",
-  "generated_at": "2026-12-21T08:35:21.711Z",
+  "generated_at": "2026-12-22T08:37:37.546Z",
   "repo": {
     "name": "Mobius-Substrate",
     "url": "https://github.com/kaizencycle/Mobius-Substrate",
     "default_branch": "main",
-    "commit": "1e6ccde61eb4b5db67eca22ebe88b089319d87bc"
+    "commit": "4408c7e3fa995a0a7e1904931eb2707200033979"
   },
   "stats": {
     "epiconCount": 0,
-    "docCount": 1117
+    "docCount": 1120
   },
   "epicons": [],
   "docs": [
@@ -7250,7 +7250,7 @@
       "title": "Mobius Handbook — Generated Index",
       "category": "INDEX.md",
       "tags": [],
-      "content_hash": "sha256:84e89499edf4a2c734ad9fe69ef1ccf515246d87e7315a5039a6eb60834aafc5",
+      "content_hash": "sha256:c83dbb2c0be5e61ca287bfc859df2d5aac7233bba8c883f94a9fc7703460f8c6",
       "summary": ""
     },
     {
@@ -7378,7 +7378,7 @@
       "title": "State of the Substrate — Latest",
       "category": "STATE_OF_THE_SUBSTRATE_LATEST.md",
       "tags": [],
-      "content_hash": "sha256:3dea60a81fd3f636cedbc6b0ab07ee67073de5802d7e40b005619d6eaca228a4",
+      "content_hash": "sha256:51f24e46d1b8de8f36a8dbf43f75aad266f95982c03c96ec88b3639e4a68ca8a",
       "summary": ""
     },
     {
@@ -8600,6 +8600,14 @@
       "summary": ""
     },
     {
+      "path": "docs/epicon/cycles/C-532/EPICON_C-532_broker_watchtower-producer-pr2_v1.md",
+      "title": "EPICON C-532 — Broker WATCHTOWER candidate producer (PR2 companion)",
+      "category": "epicon",
+      "tags": [],
+      "content_hash": "sha256:24f2b5a270a57ed0d93cd53d0f281c570cb3f86986312d11640f82d895e8a16e",
+      "summary": ""
+    },
+    {
       "path": "docs/epicon/cycles/C-ATLAS/EPICON_C-ATLAS_INFRA_mobiusatlas-agent-launch_v1.md",
       "title": "MobiusATLAS Agent Infrastructure Launch",
       "category": "epicon",
@@ -8805,6 +8813,22 @@
       "category": "mobius",
       "tags": [],
       "content_hash": "sha256:809375bfd9bf45198772f01dc62450a274d61ba6a45ea1862bac473040540031",
+      "summary": ""
+    },
+    {
+      "path": "docs/operations/WATCHTOWER_PHASE_I_PR0.md",
+      "title": "PROJECT WATCHTOWER — Substrate PR 0 pointer (C-532)",
+      "category": "operations",
+      "tags": [],
+      "content_hash": "sha256:57f8b1adf9baf50e9a266758405703fed01dcb683fee6b44f3ad429b25861365",
+      "summary": ""
+    },
+    {
+      "path": "docs/operations/WATCHTOWER_PHASE_I_PR2.md",
+      "title": "Watchtower Phase I — PR2 (Evidence Commons)",
+      "category": "operations",
+      "tags": [],
+      "content_hash": "sha256:a6a626501d260f81567512e09a8e66253d7189fb3ec286a38642ce7a0bd9d10c",
       "summary": ""
     },
     {
