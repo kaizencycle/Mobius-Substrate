@@ -1,6 +1,6 @@
 {
   "schema": "MNS_AGGREGATE_V1",
-  "updated_at": "2026-12-23T21:42:25.088Z",
+  "updated_at": "2026-12-24T02:03:03.974Z",
   "node_count": 5,
   "live_nodes": 2,
   "total_entries": 0,
@@ -10,7 +10,7 @@
       "tier": "sentinel",
       "node_type": "substrate",
       "entry_count": 0,
-      "fetched_at": "2026-12-23T21:42:24.877Z",
+      "fetched_at": "2026-12-24T02:03:03.904Z",
       "error": null
     },
     {
@@ -18,7 +18,7 @@
       "tier": "contributor",
       "node_type": "app",
       "entry_count": 0,
-      "fetched_at": "2026-12-23T21:42:25.088Z",
+      "fetched_at": "2026-12-24T02:03:03.974Z",
       "error": null
     },
     {
@@ -26,7 +26,7 @@
       "tier": "contributor",
       "node_type": "service",
       "entry_count": 0,
-      "fetched_at": "2026-12-23T21:42:24.854Z",
+      "fetched_at": "2026-12-24T02:03:03.877Z",
       "error": "http_503"
     },
     {
