@@ -1,6 +1,6 @@
 {
   "schema": "MOBIUS_PULSE_V1",
-  "updated_at": "2026-12-24T21:44:18.326Z",
+  "updated_at": "2026-12-25T01:58:50.136Z",
   "cycle": "C-535",
   "cycle_date": "2026-12-24",
   "aggregate": {
@@ -11,7 +11,7 @@
   "network_mii": 0,
   "terminal_snapshot": {
     "ok": true,
-    "gi": 0.78,
+    "gi": 0.768,
     "mode": "yellow",
     "cycle": "C-535"
   },
